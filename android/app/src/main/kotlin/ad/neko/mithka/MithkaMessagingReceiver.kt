@@ -48,7 +48,26 @@ class MithkaMessagingReceiver : BroadcastReceiver() {
         // its fields at the top level.
         val payload = data["p"]?.takeIf { it.isNotBlank() }
             ?: JSONObject(data as Map<*, *>).toString()
-        PushFallbackNotifier.post(app, payload)
+        // With an engine attached TDLib fetches the message and posts the real
+        // notification, contents included. Posting the generic fallback as
+        // well is what produced two entries — one with text, one without.
+        if (PushServiceBridge.isEngineAttached()) {
+            PushServiceBridge.deliverPayload(payload) {
+                if (!PushFallbackNotifier.post(app, payload)) {
+                    PushKeepAliveService.start(app, quiet = true)
+                }
+            }
+            return
+        }
+        // No engine: render only what this process can actually read. An
+        // opaque (encrypted) payload has no content to show; the same rule
+        // the UnifiedPush path already follows applies here — a silent wake
+        // that lets TDLib post the real notification beats a "新消息" entry
+        // no message corresponds to, which is what a READ_HISTORY push
+        // turned into.
+        if (!PushFallbackNotifier.post(app, payload)) {
+            PushKeepAliveService.start(app, quiet = true)
+        }
     }
 
     private companion object {

@@ -70,11 +70,31 @@ class PushServiceBridge(
 
             "getPushStatus" -> result.success(status(context))
 
+            // The Dart lifecycle can lag behind the window (a cached engine
+            // restarted by the service reports `resumed` with no window, and a
+            // stopped Activity is not always mirrored). The native flag is
+            // written from onResume/onPause and is the truth the notification
+            // surface needs.
+            "isForeground" -> result.success(PushServiceStore.foreground(context))
+
             "isIgnoringBatteryOptimizations" ->
                 result.success(isIgnoringBatteryOptimizations(context))
 
             "requestIgnoreBatteryOptimizations" -> {
                 requestIgnoreBatteryOptimizations(activity)
+                result.success(null)
+            }
+
+            "autoStartState" -> result.success(AutoStartSettings.state(context))
+
+            "openAutoStartSettings" -> {
+                result.success(AutoStartSettings.open(activity))
+            }
+
+            "cancelFallbackNotification" -> {
+                val chatId = ((call.arguments as? Map<*, *>)?.get("chat_id") as? Number)
+                    ?.toLong()
+                if (chatId != null) PushFallbackNotifier.cancelChat(context, chatId)
                 result.success(null)
             }
 
@@ -88,6 +108,31 @@ class PushServiceBridge(
             }
 
             else -> result.notImplemented()
+        }
+    }
+
+    /**
+     * The keep-alive is only as good as the system's willingness to let it
+     * run: Doze and the OEM battery savers stop the process even when the
+     * service is declared and started correctly.
+     */
+    private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return power.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    private fun requestIgnoreBatteryOptimizations(activity: Activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            .setData(Uri.parse("package:${activity.packageName}"))
+        try {
+            activity.startActivity(direct)
+        } catch (_: ActivityNotFoundException) {
+            // Some builds hide the per-app dialog; the list is always there.
+            activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        } catch (_: SecurityException) {
+            activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
     }
 
@@ -180,14 +225,31 @@ class PushServiceBridge(
             }
         }
 
-        fun deliverPayload(payload: String) {
+        /**
+         * Hands a payload to the running engine. [onUndelivered] runs when no
+         * engine is attached or Dart has not installed its handler yet (a cold
+         * start still has a bridge but no listener): the caller then falls back
+         * to the native notification instead of losing the message.
+         */
+        fun deliverPayload(payload: String, onUndelivered: (() -> Unit)? = null) {
             onMain {
                 val bridge = current
                 if (bridge == null) {
                     Log.d(TAG, "Dropping push payload: Flutter engine is not attached")
+                    onUndelivered?.invoke()
                     return@onMain
                 }
-                bridge.channel.invokeMethod("pushPayload", payload)
+                bridge.channel.invokeMethod("pushPayload", payload, object : MethodChannel.Result {
+                    override fun success(result: Any?) = Unit
+
+                    override fun error(code: String, message: String?, details: Any?) {
+                        onUndelivered?.invoke()
+                    }
+
+                    override fun notImplemented() {
+                        onUndelivered?.invoke()
+                    }
+                })
             }
         }
 
@@ -213,30 +275,5 @@ class PushServiceBridge(
         }
 
         const val EXTRA_TAP_PAYLOAD = "mithka.push.tap_payload"
-    }
-
-    /**
-     * Doze and the OEM battery savers (MIUI, EMUI, ColorOS) stop the process
-     * even when the service is declared and started correctly, so the settings
-     * row reports the system's own answer instead of the app guessing.
-     */
-    private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
-        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        return power.isIgnoringBatteryOptimizations(context.packageName)
-    }
-
-    private fun requestIgnoreBatteryOptimizations(activity: Activity) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-            .setData(Uri.parse("package:${activity.packageName}"))
-        try {
-            activity.startActivity(direct)
-        } catch (_: ActivityNotFoundException) {
-            // Some builds hide the per-app dialog; the list is always there.
-            activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        } catch (_: SecurityException) {
-            activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        }
     }
 }

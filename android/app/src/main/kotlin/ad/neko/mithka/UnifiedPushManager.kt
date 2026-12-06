@@ -256,9 +256,13 @@ object UnifiedPushManager {
 
     private fun deliver(context: Context, payload: String) {
         if (PushServiceBridge.isEngineAttached()) {
-            PushServiceBridge.deliverPayload(payload)
-        } else {
-            PushFallbackNotifier.post(context, payload)
+            PushServiceBridge.deliverPayload(payload) {
+                if (!PushFallbackNotifier.post(context, payload)) wake(context)
+            }
+        } else if (!PushFallbackNotifier.post(context, payload)) {
+            // Nothing renderable (opaque, service, or argument-less push):
+            // bring Dart back and let TDLib post the real notification.
+            wake(context)
         }
     }
 
@@ -269,8 +273,9 @@ object UnifiedPushManager {
         }
         // Start the engine instead of posting a notification with no content:
         // a "new message" nobody sent is worse than a silent wake, and the
-        // keep-alive service is what brings Dart back.
-        PushKeepAliveService.start(context)
+        // keep-alive service is what brings Dart back. Quiet: a wake must not
+        // paint the connection's notification over the message it fetches.
+        PushKeepAliveService.start(context, quiet = true)
     }
 
     private fun startFallback(context: Context) {

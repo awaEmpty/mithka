@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/l10n/preview_texts.dart';
+import 'package:mithka/platform/app_haptics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../chat/messages/message_double_tap_action.dart';
 import '../chat/messages/quick_reaction_choice.dart';
@@ -954,7 +955,7 @@ class ThemeController extends ChangeNotifier {
     // so both new installs and migrated users retain the established behavior.
     _themingEnabled = _prefs.getBool(_themingEnabledKey) ?? true;
     _usePerAccountTheming = _prefs.getBool(_usePerAccountThemingKey) ?? false;
-    // The bundled Apple emoji font is the default; its bytes are
+    // The bundled Apple emoji font is the fork default; its bytes are
     // downloaded on first use, so a first selection needs the network.
     _useSystemEmoji =
         _prefs.getBool(_useSystemEmojiKey) ??
@@ -1355,8 +1356,8 @@ class ThemeController extends ChangeNotifier {
   static const _hideBlockedUserMessagesKey = 'hideBlockedUserMessages';
   static const _autoRevealRestrictedMediaKey = 'autoRevealRestrictedMedia';
   static const _liquidGlassBottomBarKey = 'liquidGlassBottomBar';
-  static const _replyQuoteSenderStyleKey = 'mithka.replyQuoteSenderStyle.v1';
-  static const _stickerMediaSizeKey = 'mithka.stickerMediaSize.v1';
+  static const _replyQuoteSenderStyleKey = 'replyQuoteSenderStyle';
+  static const _stickerMediaSizeKey = 'stickerMediaSize';
   static const _simpleModeKey = 'simpleMode';
   static const _showChannelsTabKey = 'showChannelsTab';
   static const _showContactsTabKey = 'showContactsTab';
@@ -1471,7 +1472,7 @@ class ThemeController extends ChangeNotifier {
   bool _liquidGlassBottomBar = false;
   bool _replyQuoteSenderStyle = true;
 
-  /// The reference client's sticker-size value (4..20, default 14). One value drives both
+  /// exteraless's sticker-size value (4..20, default 14). One value drives both
   /// stickers and GIFs in the transcript; [stickerMediaScale] is the relative
   /// factor it maps to, so the stock look stays 1.0.
   double _stickerMediaSize = 14;
@@ -1492,6 +1493,14 @@ class ThemeController extends ChangeNotifier {
   late bool _hideAllChatsFolder;
 
   AppearanceMode get mode => _mode;
+
+  Brightness get effectiveBrightness => switch (_mode) {
+    AppearanceMode.light => Brightness.light,
+    AppearanceMode.dark => Brightness.dark,
+    AppearanceMode.system =>
+      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+  };
+
   bool get themingEnabled => _themingEnabled;
   ThemeMode get themeMode => _mode.themeMode;
   Color get brandColor => _brandColor;
@@ -1507,12 +1516,7 @@ class ThemeController extends ChangeNotifier {
       : brightness == Brightness.dark
       ? _darkCloudTheme
       : _lightCloudTheme;
-  TelegramCloudTheme? get cloudTheme => cloudThemeFor(switch (_mode) {
-    AppearanceMode.light => Brightness.light,
-    AppearanceMode.dark => Brightness.dark,
-    AppearanceMode.system =>
-      WidgetsBinding.instance.platformDispatcher.platformBrightness,
-  });
+  TelegramCloudTheme? get cloudTheme => cloudThemeFor(effectiveBrightness);
   bool usesCloudThemeForUi(Brightness brightness) =>
       cloudThemeFor(brightness) != null;
   bool get messageBubblesEnabled => _messageBubblesEnabled;
@@ -1972,7 +1976,7 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The reference client `showOnlineStatus`, default off: the avatar corner dot.
+  /// exteraless `showOnlineStatus`, default off: the avatar corner dot.
   bool get showAvatarOnlineStatus => _showAvatarOnlineStatus;
 
   set showAvatarOnlineStatus(bool value) {
@@ -2046,14 +2050,14 @@ class ThemeController extends ChangeNotifier {
   bool get liquidGlassBottomBar => _liquidGlassBottomBar;
 
   /// Reply markers use the quoted author's name colour and emoji status,
-  /// The reference client's reply-line styling. Off renders a plain theme-coloured line.
+  /// exteraless's reply-line styling. Off renders a plain theme-coloured line.
   bool get replyQuoteSenderStyle => _replyQuoteSenderStyle;
 
   double get stickerMediaSize => _stickerMediaSize;
 
-  /// Relative size factor: 1.0 at the reference client's default 14. Its mobile formula
+  /// Relative size factor: 1.0 at exteraless's default 14. Its mobile formula
   /// spans `0.5 + (size - 14) / 30` of the viewport, so the same % swing is
-  /// `1 + (size - 14) / 15` here (0.2×..1.4×, the reference client's 2..20 range).
+  /// `1 + (size - 14) / 15` here (0.2×..1.4×, exteraless's 2..20 range).
   double get stickerMediaScale => 1 + (_stickerMediaSize - 14) / 15;
 
   /// Collapses the phone composer to one row and moves its tools into the
@@ -2411,6 +2415,16 @@ class ThemeController extends ChangeNotifier {
             ? AppearanceMode.light
             : AppearanceMode.dark,
     };
+  }
+
+  /// The sidebar switch's long press: go back to 跟随系统.
+  ///
+  /// A long press is the way out of an explicit light/dark choice, so it is
+  /// stored like any other mode change. The same short tick as opening the
+  /// archive answers the press; the icon is the only visual response.
+  void followSystem() {
+    unawaited(AppHaptics.tap());
+    mode = AppearanceMode.system;
   }
 
   /// The active scope's accent / brand color.

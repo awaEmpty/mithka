@@ -80,11 +80,16 @@ class MessageRepliesViewTarget {
     required this.chatId,
     required this.messageId,
     required this.title,
+    this.sourceMessageId,
   });
 
   final int chatId;
   final int messageId;
   final String title;
+
+  /// The message that carried the "N replies" pill. A same-chat jump records it
+  /// as the page-down arrow's return target, exteraless's `fromMessageId`.
+  final int? sourceMessageId;
 }
 
 @visibleForTesting
@@ -108,6 +113,9 @@ MessageRepliesViewTarget resolveMessageRepliesViewTarget({
     title: resolvedChatId == sourceChatId || resolvedTitle.isEmpty
         ? sourceTitle
         : resolvedTitle,
+    // Only a same-chat jump can offer a way back: across chats the reader has
+    // not left this transcript's arrow behind.
+    sourceMessageId: resolvedChatId == sourceChatId ? sourceMessageId : null,
   );
 }
 
@@ -548,6 +556,9 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
       chatId: viewTarget.chatId,
       messageId: targetMessageId,
       title: viewTarget.title,
+      sourceMessageId: viewTarget.chatId == widget.chatId
+          ? widget.message.id
+          : null,
     );
   }
 
@@ -1351,6 +1362,9 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
         chatId: targetChatId,
         messageId: targetMessageId,
         title: resolvedTitle,
+        sourceMessageId: targetChatId == widget.chatId
+            ? widget.message.id
+            : null,
       );
       Navigator.of(context).pop();
       widget.onViewInChat!(viewTarget);
@@ -1412,7 +1426,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
 
   /// A comment that answers the thread root (the channel post or the
   /// discussion's first message) carries no reply marker in a comments view.
-  /// The reference client suppresses that header in a thread chat (`isThreadChat`
+  /// exteraless suppresses that header in a thread chat (`isThreadChat`
   /// replies to the top message are not drawn); the sheet does the same by
   /// clearing the quote before the bubble is built.
   void _dropThreadRootReply(ChatMessage message, _ReplyThreadTarget? target) {
@@ -1718,7 +1732,9 @@ class MessageReplySheetItem extends StatelessWidget {
       onReply: onReply,
       onLongPress: onLongPress,
       onAvatarTap: onAvatarTap,
-      onOpenReply: onOpenReply,
+      onOpenReply: onOpenReply == null
+          ? null
+          : (messageId, _) => onOpenReply!(messageId),
       onOpenImage: onOpenImage,
       onOpenImageGallery: onOpenImageGallery,
       onOpenSticker: onOpenSticker,

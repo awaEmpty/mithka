@@ -130,8 +130,10 @@ void main() {
   });
 
   test('manual Android plugin registry includes firebase_messaging', () {
+    // Registration lives in AppPluginRegistrant, which the Activity and the
+    // headless (keep-alive) engine entrance share; MainActivity only delegates.
     final source = File(
-      'android/app/src/main/kotlin/ad/neko/mithka/MainActivity.kt',
+      'android/app/src/main/kotlin/ad/neko/mithka/AppPluginRegistrant.kt',
     ).readAsStringSync();
     // The app registers plugins by hand instead of calling
     // GeneratedPluginRegistrant. Without this entry FirebaseMessaging's method
@@ -148,12 +150,15 @@ void main() {
     final source = File(
       'android/app/src/main/kotlin/ad/neko/mithka/PushKeepAliveService.kt',
     ).readAsStringSync();
-    // A non-resident run still has to stay in the foreground: dropping to a
-    // background service right after startForeground() is what the platform
-    // stops a few minutes later. The quiet IMPORTANCE_MIN channel is what makes
-    // it invisible instead.
-    expect(source, contains('CHANNEL_QUIET'));
-    expect(source, contains('IMPORTANCE_MIN'));
+    // The entry is not a preference: it is invisible while a window is
+    // resumed and re-promoted in the background. Android raises a foreground
+    // service's channel to IMPORTANCE_LOW on its first post, so "hide it" can
+    // never be a channel switch.
+    expect(source, contains('PushServiceStore.foreground(this)'));
+    expect(source, contains('NotificationManager.IMPORTANCE_LOW'));
+    expect(source, contains('buildNotification(CHANNEL_VISIBLE)'));
+    expect(source, isNot(contains('CHANNEL_HIDDEN')));
+    expect(source, isNot(contains('PushServiceStore.resident(this)')));
     // The promotion itself must be the last word: no stopForeground() on the
     // start path.
     expect(

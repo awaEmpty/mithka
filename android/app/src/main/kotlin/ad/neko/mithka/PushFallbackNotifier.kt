@@ -21,10 +21,32 @@ import org.json.JSONObject
  * reopens the app so TDLib can sync.
  */
 object PushFallbackNotifier {
-    private const val CHANNEL_ID = "mithka_push_messages"
+    private const val CHANNEL_ID = "mithka_push_messages_v2"
     private const val NOTIFICATION_ID_BASE = 0x4D590000
     private const val PREFS = "mithka_push_notifications"
     private const val KEY_POSTED = "posted_ids"
+
+    /**
+     * Telegram's service notifications: they update local state, but there is
+     * no message behind them. Without this set a READ_HISTORY push (a chat
+     * read on another device) rendered as a "new message" notification with
+     * no content at all.
+     */
+    private val SERVICE_LOC_KEYS = setOf(
+        "READ_HISTORY",
+        "READ_STORIES",
+        "READ_REACTION",
+        "MESSAGE_DELETED",
+        "STORY_DELETED",
+        "MESSAGE_MUTED",
+        "SESSION_REVOKE",
+        "DC_UPDATE",
+        "AUTH_REGION",
+        "AUTH_UNKNOWN",
+        "LOCKED_MESSAGE",
+        "GEO_LIVE_PENDING",
+        "OAUTH_REQUEST",
+    )
 
     /// Ids live in prefs, not in a field: the fallback notification is posted
     /// by a process the system may recycle before the app is opened, and a
@@ -35,7 +57,16 @@ object PushFallbackNotifier {
         prefs.edit().putStringSet(KEY_POSTED, stored + id.toString()).apply()
     }
 
-    fun post(context: Context, payload: String?) {
+    /**
+     * Renders [payload] as a notification and returns whether one was posted.
+     *
+     * A `false` means the caller should wake the app instead: the payload is
+     * either opaque (an encrypted push this process cannot read), a service
+     * push with nothing to show, or a message push without arguments. The
+     * engine then fetches the truth from the server and posts the real
+     * notification, instead of a placeholder no message corresponds to.
+     */
+    fun post(context: Context, payload: String?): Boolean {
         val app = context.applicationContext
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -43,10 +74,26 @@ object PushFallbackNotifier {
                 Manifest.permission.POST_NOTIFICATIONS,
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
         ensureChannel(app)
         val parsed = parse(app, payload)
+        // A service push (history read on another device, deleted messages,
+        // session revoked ...) carries a loc_key but no message to show.
+        // Rendering it as a generic "new message" is the contentless
+        // notification users reported; for READ_HISTORY the only correct
+        // action is to retire that chat's entry.
+        if (parsed.locKey in SERVICE_LOC_KEYS) {
+            if (parsed.locKey == "READ_HISTORY") {
+                parsed.chatId?.let { cancelChat(app, it) }
+            }
+            return false
+        }
+        // An encrypted push arrives as base64 the native side cannot open
+        // (the key lives in TDLib's database), so it parses to no loc_key.
+        // Guessing "新消息" from it is what produced a contentless entry for
+        // every read receipt; the same goes for a message key without args.
+        if (parsed.locKey.isEmpty() || !parsed.hasArguments) return false
         // MUST be the enabled launcher component, not MainActivity: naming the
         // alias target starts a second Activity (and a second FlutterEngine) in
         // a process that already has one, and TDLib aborts on a second receive
@@ -82,15 +129,14 @@ object PushFallbackNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .build()
-        // The whole chat id, not its low 16 bits: two conversations 65536
-        // apart would otherwise share a notification and the newer message
-        // would open the wrong chat.
-        val id = NOTIFICATION_ID_BASE +
-            ((parsed.chatId ?: System.currentTimeMillis()).hashCode() and 0xFFFF)
-        try {
+        val id = parsed.chatId?.let { notificationIdFor(it) }
+            ?: (NOTIFICATION_ID_BASE + (System.currentTimeMillis().hashCode() and 0xFFFF))
+        return try {
             NotificationManagerCompat.from(app).notify(id, notification)
             rememberPosted(app, id)
+            true
         } catch (_: SecurityException) {
+            false
         }
     }
 
@@ -109,6 +155,33 @@ object PushFallbackNotifier {
         }
         prefs.edit().remove(KEY_POSTED).apply()
     }
+
+    /**
+     * Removes the notification of one chat. A read on another device arrives
+     * as a READ_HISTORY push and must retire what this device already showed,
+     * even when no Flutter engine exists to cancel it from Dart.
+     */
+    fun cancelChat(context: Context, chatId: Long) {
+        val app = context.applicationContext
+        val id = notificationIdFor(chatId)
+        try {
+            NotificationManagerCompat.from(app).cancel(id)
+        } catch (_: Throwable) {
+            return
+        }
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = prefs.getStringSet(KEY_POSTED, emptySet()) ?: emptySet()
+        val rest = stored - id.toString()
+        prefs.edit().putStringSet(KEY_POSTED, rest).apply()
+    }
+
+    /**
+     * The whole chat id, not its low 16 bits: two conversations 65536 apart
+     * would otherwise share a notification and the newer message would open
+     * the wrong chat.
+     */
+    private fun notificationIdFor(chatId: Long): Int =
+        NOTIFICATION_ID_BASE + (chatId.hashCode() and 0xFFFF)
 
     /**
      * The same switch `NotificationPreferences.namesOnLockScreen` reads in
@@ -140,6 +213,8 @@ object PushFallbackNotifier {
         val body: String,
         val chatId: Long?,
         val tapPayload: String?,
+        val locKey: String,
+        val hasArguments: Boolean,
     )
 
     private fun parse(context: Context, payload: String?): Parsed {
@@ -149,6 +224,8 @@ object PushFallbackNotifier {
             context.getString(R.string.push_fallback_new_message),
             null,
             null,
+            "",
+            hasArguments = false,
         )
         if (payload.isNullOrBlank()) return fallback
         val root = try {
@@ -210,6 +287,6 @@ object PushFallbackNotifier {
         } else {
             null
         }
-        return Parsed(title, body, chatId, tapPayload)
+        return Parsed(title, body, chatId, tapPayload, locKey, args.isNotEmpty())
     }
 }

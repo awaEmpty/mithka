@@ -312,16 +312,17 @@ Future<void> _bootstrapAndRunApp() async {
   unawaited(SensitiveContentController.shared.initialize());
   MusicPlayerController.shared.initialize(prefs);
   GiftTintCache.shared.initialize(prefs);
-  // The topic index is cached on disk so a bot forum's tabs and transcripts
-  // stay reachable after an offline restart (getForumTopics needs the network).
+  // The topic-tab cache and the "All chats" tab position are client-side
+  // surfaces, not Telegram §1.4 features: an offline launch needs its tabs and
+  // every account — build flag or not — can move All chats on its own device.
   ForumTopicIndex.shared.initialize(prefs);
+  LocalFolderOrderStore.shared.initialize(prefs);
   // Telegram §1.4 exception: the deleted/edited message mirror exists only in
   // opted-in self-builds — with the flag off nothing is subscribed, read or
   // written, and old saved state stays inert.
   if (allowTelegramTosViolations) {
     MessageHistorySettings.shared.initialize(prefs);
     LocalPremium.shared.initialize(prefs);
-    LocalFolderOrderStore.shared.initialize(prefs);
     MessageHistoryStore.shared.initialize(prefs);
     unawaited(MessageHistoryStore.shared.ensureLoaded());
     MessageHistoryStore.shared.startObserving();
@@ -699,13 +700,8 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     unawaited(DesktopChatWindowService.instance.notifyPresentationChanged());
   }
 
-  bool get _resolvedDesktopDark => switch (_theme.mode) {
-    AppearanceMode.light => false,
-    AppearanceMode.dark => true,
-    AppearanceMode.system =>
-      WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-          Brightness.dark,
-  };
+  bool get _resolvedDesktopDark =>
+      _theme.effectiveBrightness == Brightness.dark;
 
   Future<void> _reloadDesktopSettings() async {
     if (_desktopSettingsReloading) {

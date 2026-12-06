@@ -7,12 +7,9 @@
 //
 
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:provider/provider.dart';
-
 import '../../app/primary_chat_launcher.dart';
 import '../../call/call_manager.dart';
 import '../../call/calls_view.dart';
@@ -27,6 +24,7 @@ import '../../moments/story_authoring_view.dart';
 import '../../moments/story_viewer_view.dart';
 import '../../profile/profile_view.dart';
 import '../../profile/qr_code_view.dart';
+import '../../settings/appearance/appearance_view.dart';
 import '../../settings/business/business_settings_view.dart';
 import '../../settings/chat_folder_management_view.dart';
 import '../../settings/downloads_storage/auto_download_settings_view.dart';
@@ -1641,7 +1639,7 @@ Future<void> openLinkInBrowser(BuildContext context, String url) =>
     _openBrowserLink(context, url, allowInstantView: false);
 
 /// Telegraph and Telegram articles are served as Instant Views without a
-/// preview lookup, matching the reference client's `tryTelegraph` shortcut: the link
+/// preview lookup, matching exteraless's `tryTelegraph` shortcut: the link
 /// opens as an article even when the user prefers an external browser.
 bool instantViewTryFirst(String url) {
   final uri = Uri.tryParse(url.trim());
@@ -2969,7 +2967,7 @@ Future<void> _openBrowserLink(
   final platform = Theme.of(context).platform;
   final theme = Provider.of<ThemeController?>(context, listen: false);
   // Telegraph/Telegram articles are native Telegram content: try their
-  // Instant View before any browser choice, like the reference client does.
+  // Instant View before any browser choice, like exteraless does.
   if (allowInstantView && instantViewTryFirst(url)) {
     final opened = await _tryOpenInstantView(context, url);
     if (opened || !context.mounted) return;

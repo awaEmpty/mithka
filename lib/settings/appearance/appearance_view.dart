@@ -49,11 +49,11 @@ import '../../theme/platform_font_defaults.dart';
 import '../../theme/system_font_catalog.dart';
 import '../../theme/theme_controller.dart';
 import '../quick_reaction_settings_view.dart';
-import './app_icon_controller.dart';
-import './content_size_settings_view.dart';
-import './interface_scale_control.dart';
-import './message_bubble_settings_view.dart';
-import './sticker_size_settings_view.dart';
+import 'app_icon_controller.dart';
+import 'content_size_settings_view.dart';
+import 'interface_scale_control.dart';
+import 'message_bubble_settings_view.dart';
+import 'sticker_size_settings_view.dart';
 
 part 'appearance_app_icon_view.dart';
 part 'appearance_display_views.dart';
@@ -96,7 +96,7 @@ class AppearanceView extends StatelessWidget {
                 ),
                 preview: currentIcon == null
                     ? null
-                    // Plated icons (motifs) preview
+                    // Plated icons (motifs and the fork's own marks) preview
                     // their real background, as in the picker; sticker icons
                     // keep their background-free art.
                     : currentIcon.isStandard
@@ -660,7 +660,7 @@ class MobileMessageActionMenuSettingsView extends StatelessWidget {
   }
 }
 
-/// Incoming / outgoing double-tap action picker (the reference client `DoubleTapIncoming`
+/// Incoming / outgoing double-tap action picker (exteraless `DoubleTapIncoming`
 /// / `DoubleTapOutgoing`).
 class DoubleTapActionSettingsView extends StatelessWidget {
   const DoubleTapActionSettingsView({super.key, required this.outgoing});

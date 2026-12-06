@@ -28,7 +28,7 @@ import io.flutter.plugin.common.MethodChannel
  * `PasscodeActivity`): `FLAG_IGNORE_VIEW_SETTING` keeps the tick alive when a
  * view has haptics disabled, and `FLAG_IGNORE_GLOBAL_SETTING` keeps it alive
  * when the system touch-vibration switch is off. Passing only the view flag
- * silenced the whole app on devices with that switch off — this client's own
+ * silenced the whole app on devices with that switch off — the fork's own
  * in-app vibration switch is what the user controls here.
  *
  * A refused request answers false and Dart falls back to Flutter's own channel

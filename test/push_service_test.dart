@@ -129,8 +129,11 @@ void main() {
   });
 
   test('manual Android plugin registry includes firebase_messaging', () {
+    // Registration lives in AppPluginRegistrant, which both the Activity and
+    // the headless (keep-alive) engine entrance share; MainActivity only
+    // delegates to it, so the class list has to be read where it is.
     final source = File(
-      'android/app/src/main/kotlin/ad/neko/mithka/MainActivity.kt',
+      'android/app/src/main/kotlin/ad/neko/mithka/AppPluginRegistrant.kt',
     ).readAsStringSync();
     // The app registers plugins by hand instead of calling
     // GeneratedPluginRegistrant. Without this entry FirebaseMessaging's method
@@ -143,18 +146,21 @@ void main() {
     );
   });
 
-  test('the keep-alive keeps one silent foreground notification', () {
+  test('the keep-alive entry exists only while no window is resumed', () {
     final source = File(
       'android/app/src/main/kotlin/ad/neko/mithka/PushKeepAliveService.kt',
     ).readAsStringSync();
-    // A non-resident run still has to stay in the foreground: dropping to a
-    // background service right after startForeground() is what the platform
-    // stops a few minutes later. The quiet IMPORTANCE_MIN channel is what makes
-    // it invisible instead.
-    expect(source, contains('CHANNEL_QUIET'));
-    expect(source, contains('IMPORTANCE_MIN'));
-    // The promotion itself must be the last word: no stopForeground() on the
-    // start path.
+    // The entry is not a preference: it is invisible while a window is
+    // resumed (the process is TOP, so a started service survives without a
+    // foreground promotion) and re-promoted in the background. Android also
+    // raises a foreground service's channel to IMPORTANCE_LOW on its first
+    // post, so "hide it" can never be a channel switch.
+    expect(source, contains('PushServiceStore.foreground(this)'));
+    expect(source, contains('stopForegroundCompat()'));
+    expect(source, contains('NotificationManager.IMPORTANCE_LOW'));
+    expect(source, contains('buildNotification(CHANNEL_VISIBLE)'));
+    expect(source, isNot(contains('CHANNEL_HIDDEN')));
+    expect(source, isNot(contains('PushServiceStore.resident(this)')));
     expect(
       source.replaceAll(RegExp(r'//[^\n]*'), ''),
       isNot(contains('stopForegroundCompat()\n        return entered')),

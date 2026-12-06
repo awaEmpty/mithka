@@ -330,14 +330,16 @@ void main() {
         .toList();
     expect(names, ['Cat', 'Home']);
 
-    // Without Premium the main-list row is locked.
+    // Every account can drag the main-list row: a server-Premium account
+    // saves the position through Telegram, everyone else keeps it on this
+    // device. There is no lock and no local-premium dependency.
     final mainRow = find.byKey(const ValueKey('folder-main-list'));
     expect(
       find.descendant(
         of: mainRow,
         matching: find.byType(ReorderableDragStartListener),
       ),
-      findsNothing,
+      findsOneWidget,
     );
   });
 

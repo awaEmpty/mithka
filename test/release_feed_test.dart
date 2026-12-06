@@ -11,7 +11,7 @@ import 'package:mithka/update/release_feed.dart';
 
 void main() {
   test('feed points at the Mithka repo', () {
-    expect(releasesPageUrl, 'https://github.com/iebb/mithka/releases');
+    expect(releasesPageUrl, 'https://github.com/TiaraBasori/Mithka/releases');
   });
 
   test('parseReleaseList takes the newest entry with its assets', () {

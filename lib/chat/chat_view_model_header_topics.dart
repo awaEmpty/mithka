@@ -631,7 +631,6 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
           ),
         );
       }
-      final previous = forumTopics;
       forumTopics = orderForumTopics(
         topics,
         isPinned: (topic) => topic.isPinned,
@@ -665,6 +664,9 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       } else if (previous.isNotEmpty) {
         forumTopics = previous;
       } else {
+        // Nothing cached and no earlier page: the failure is authoritative
+        // for an empty list, otherwise a stale tab strip would outlive its
+        // topics after an account wipe.
         forumTopics = const [];
       }
     } finally {
@@ -890,7 +892,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     await loadForumTopics();
   }
 
-  /// Persists a new pinned-topic order, the way the reference client's FilterReorder
+  /// Persists a new pinned-topic order, the way exteraless's FilterReorder
   /// does (`setPinnedForumTopics`). The strip, the rail and the topic list are
   /// reordered optimistically; a rejected request reloads the server's order
   /// and returns the error text for the caller's toast.

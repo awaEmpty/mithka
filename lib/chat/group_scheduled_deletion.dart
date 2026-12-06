@@ -106,12 +106,11 @@ class GroupScheduledDeletionController extends ChangeNotifier
   static final GroupScheduledDeletionController shared =
       GroupScheduledDeletionController();
 
-  static const String enabledPreferenceKey =
-      'mithka.groupScheduledDeletion.enabled.v1';
+  static const String enabledPreferenceKey = 'groupScheduledDeletion.enabled';
   static const String durationPreferenceKey =
-      'mithka.groupScheduledDeletion.durationSeconds.v1';
+      'groupScheduledDeletion.durationSeconds';
   static const String pendingPreferencePrefix =
-      'mithka.groupScheduledDeletion.pending.v1.';
+      'groupScheduledDeletion.pending.';
 
   static const int defaultDurationSeconds = 86400;
   static const List<int> durationOptionsSeconds = [

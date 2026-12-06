@@ -438,16 +438,21 @@ extension _ChatViewChrome on _ChatViewState {
     );
   }
 
-  Future<void> _openReplyMessage(int messageId) async {
+  Future<void> _openReplyMessage(int messageId, [int? sourceMessageId]) async {
     // Capture before the viewport is claimed: the claim marks a navigation in
     // progress and the recorded origin is the frame the reader just left.
-    _captureJumpOrigin();
+    // `sourceMessageId` is the row that carried the marker — exteraless's
+    // `fromMessageId`, the arrow's return target.
+    _captureJumpOrigin(sourceMessageId: sourceMessageId);
     _claimTranscriptViewport();
     final didReachTarget = await _scrollToMessageAndReport(messageId);
     if (!didReachTarget || !mounted) return;
-    // The reference client confirms the destination on every platform. Keeping this
+    // exteraless confirms the destination on every platform. Keeping this
     // desktop-only left a phone reply jump with no visible landing mark.
     _flashLinkedMessageHighlight(messageId);
+    // exteraless refreshes the arrow inside `scrollToMessageId`, so the way
+    // back exists the moment the jump lands.
+    _refreshJumpDownVisibility();
   }
 
   /// Waits (a bounded handful of frames) for the message a link named to be
@@ -838,7 +843,7 @@ extension _ChatViewChrome on _ChatViewState {
   /// header, shown for forum groups and bot topic chats on narrow layouts —
   /// the whole chat included, where the "All" tab is the selected one. Wide
   /// shells render their rail instead. A bot topic chat's placement can dock
-  /// it at the side as the reference client's vertical tabs do; every other topic chat
+  /// it at the side as exteraless's vertical tabs do; every other topic chat
   /// keeps the top bar and hides the control.
   Widget? _topicTabsOrNull(ThemeController theme) {
     if (!_topicsKnown || usesSplitSelectionLayout(MediaQuery.sizeOf(context))) {
@@ -865,6 +870,10 @@ extension _ChatViewChrome on _ChatViewState {
         reordering: _reorderingTopicTabs,
         onReorder: _reorderTopicTabs,
         onReorderDone: () => _updateState(() => _reorderingTopicTabs = false),
+        onMarkRead: (id) {
+          final topic = _topicById(id);
+          if (topic != null) unawaited(_markTopicRead(topic));
+        },
       );
     }
     return TopicTabStrip(
@@ -881,6 +890,10 @@ extension _ChatViewChrome on _ChatViewState {
       reordering: _reorderingTopicTabs,
       onReorder: _reorderTopicTabs,
       onReorderDone: () => _updateState(() => _reorderingTopicTabs = false),
+      onMarkRead: (id) {
+        final topic = _topicById(id);
+        if (topic != null) unawaited(_markTopicRead(topic));
+      },
     );
   }
 
@@ -899,7 +912,7 @@ extension _ChatViewChrome on _ChatViewState {
   }
 
   Future<void> _toggleTopicTabsPlacement() async {
-    // Only a bot topic chat offers the control (the reference client's bot forum); a
+    // Only a bot topic chat offers the control (exteraless's bot forum); a
     // stored placement from an older build must not move anyone else's tabs.
     if (!_vm.isBotTopicChat) return;
     final next = nextTopicTabsPlacement(_topicTabsPlacement);
@@ -1060,7 +1073,7 @@ extension _ChatViewChrome on _ChatViewState {
           icon: HeroAppIcons.pen,
           onSelected: () => unawaited(_editTopic(topic)),
         ),
-      // The reference client's FilterReorder lives on a pinned tab's menu: only pins
+      // exteraless's FilterReorder lives on a pinned tab's menu: only pins
       // have a server-side order to rewrite.
       if (_vm.canReorderPinnedTopics && topic.isPinned)
         AppMenuAction(
@@ -1071,7 +1084,7 @@ extension _ChatViewChrome on _ChatViewState {
         ),
       // The strip's leading arrow is the quick control; repeating the move in
       // the tab menu makes the interaction reachable from any topic tab. Only
-      // a bot topic chat offers it (the reference client's bot forum).
+      // a bot topic chat offers it (exteraless's bot forum).
       if (_vm.isBotTopicChat)
         AppMenuAction(
           key: 'tabs-position',
